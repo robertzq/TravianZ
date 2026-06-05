@@ -649,7 +649,23 @@ $output.="<tr>
             if (in_array($_GET['train'], $validationArray)) {
                 if($count_hero < 3){
                     $unitID = $_GET['train'];
-                    mysqli_query($database->dblink,"INSERT INTO ".TB_PREFIX."hero (`uid`, `wref`, `regeneration`, `unit`, `name`, `level`, `points`, `experience`, `dead`, `health`, `attack`, `defence`, `attackbonus`, `defencebonus`, `trainingtime`, `autoregen`, `intraining`) VALUES (".$database->escape($session->uid).", " . (int) $village->wid . ", 0, ".$unitID.", '".$database->escape($session->username)."', 0, 5, 0, 0, 100, 0, 0, 0, 0, ".round((time() + (${'u'.$unitID}['time'] / SPEED)*3)).", 50, 1)");
+                    // 1. 获取老英雄的数据 (经验和等级)
+                    // 使用降序排列，取最近更新/等级最高的那一个英雄
+                    $oldHeroQ = mysqli_query($database->dblink, "SELECT experience, level FROM " . TB_PREFIX . "hero WHERE uid = " . (int)$session->uid . " ORDER BY experience DESC LIMIT 1");
+                    $oldHero = mysqli_fetch_array($oldHeroQ);
+                    
+                    // 2. 如果存在老英雄，则继承其经验和等级，否则默认为 0
+                    $newExp = isset($oldHero['experience']) ? (int)$oldHero['experience'] : 0;
+                    $newLevel = isset($oldHero['level']) ? (int)$oldHero['level'] : 0;
+                    
+                    // 3. 计算返还的属性点 (每升1级给5点，加上初始自带的5点)
+                    $refundPoints = 5 + ($newLevel * 5);
+                    
+                    // 4. 修改 INSERT 语句，用变量替换原先写死的 0, 5, 0
+                    $insertQuery = "INSERT INTO ".TB_PREFIX."hero (`uid`, `wref`, `regeneration`, `unit`, `name`, `level`, `points`, `experience`, `dead`, `health`, `attack`, `defence`, `attackbonus`, `defencebonus`, `trainingtime`, `autoregen`, `intraining`) VALUES (".$database->escape($session->uid).", " . (int) $village->wid . ", 0, ".$unitID.", '".$database->escape($session->username)."', ".$newLevel.", ".$refundPoints.", ".$newExp.", 0, 100, 0, 0, 0, 0, ".round((time() + (${'u'.$unitID}['time'] / SPEED)*3)).", 50, 1)";
+                    
+                    mysqli_query($database->dblink, $insertQuery);
+                    
                     mysqli_query($database->dblink,"UPDATE " . TB_PREFIX . "units SET `u$unitID` = `u$unitID` - 1 WHERE `vref` = " . (int) $village->wid);
                     mysqli_query($database->dblink,"
 					    UPDATE " . TB_PREFIX . "vdata
